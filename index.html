@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lector QR</title>
+  <style>
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      overflow: hidden;
+      background: #111;
+    }
+
+    /*
+      El iframe ocupa toda la ventana y queda por debajo del input.
+      El usuario ve su contenido pero los clics caen sobre el input transparente.
+    */
+    #content-frame {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+      z-index: 1;
+      background: #111;
+    }
+
+    /*
+      Input full-screen transparente que actúa como overlay.
+      Captura todo el teclado (incluido el lector QR por hardware)
+      sin ocultar el iframe que hay debajo.
+    */
+    #qr-input {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      opacity: 0;
+      background: transparent;
+      color: transparent;
+      caret-color: transparent;
+      border: none;
+      outline: none;
+      cursor: default;
+      font-size: 16px; /* evita zoom en iOS */
+    }
+
+    /* Barra de estado flotante */
+    #status {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.75);
+      color: #4ade80;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font: 13px/1.4 monospace;
+      z-index: 20;
+      pointer-events: none;
+      white-space: nowrap;
+      max-width: 90vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity 0.5s;
+    }
+
+    #status.error {
+      color: #f87171;
+    }
+
+    /* Pantalla inicial cuando no hay URL cargada */
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: #555;
+      font-family: monospace;
+      pointer-events: none;
+      transition: opacity 0.4s;
+    }
+
+    #splash svg {
+      width: 64px;
+      height: 64px;
+      opacity: 0.4;
+    }
+
+    #splash p {
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+
+  <iframe id="content-frame" src="about:blank"></iframe>
+
+  <!--
+    El input ocupa toda la pantalla y está encima del iframe.
+    El lector QR escribe la URL aquí y pulsa Intro.
+  -->
+  <input
+    id="qr-input"
+    type="text"
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="off"
+    spellcheck="false"
+    autofocus
+  />
+
+  <div id="splash">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+      <rect x="5" y="5" width="3" height="3" fill="currentColor" stroke="none"/>
+      <rect x="16" y="5" width="3" height="3" fill="currentColor" stroke="none"/>
+      <rect x="5" y="16" width="3" height="3" fill="currentColor" stroke="none"/>
+      <path d="M14 14h3v3h-3zM17 17h3v3h-3zM14 17h3v3"/>
+    </svg>
+    <p>Escanea un código QR para cargar la URL</p>
+  </div>
+
+  <div id="status">Esperando lectura QR…</div>
+
+  <script>
+    const input  = document.getElementById('qr-input');
+    const frame  = document.getElementById('content-frame');
+    const status = document.getElementById('status');
+    const splash = document.getElementById('splash');
+
+    let hideTimer = null;
+
+    /** Muestra un mensaje en la barra de estado y lo oculta tras `ms` ms. */
+    function showStatus(msg, ms = 4000, isError = false) {
+      status.textContent = msg;
+      status.style.opacity = '1';
+      status.classList.toggle('error', isError);
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => { status.style.opacity = '0'; }, ms);
+    }
+
+    /** Convierte el texto leído en una URL válida, añadiendo https:// si falta. */
+    function parseUrl(raw) {
+      raw = raw.trim();
+      if (!raw) return null;
+      if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+      try { return new URL(raw).href; } catch { return null; }
+    }
+
+    /** Carga una URL en el iframe. */
+    function loadUrl(raw) {
+      const url = parseUrl(raw);
+      if (url) {
+        splash.style.opacity = '0';
+        frame.src = url;
+        showStatus('Cargando → ' + url);
+      } else {
+        showStatus('QR no reconocido como URL: ' + raw, 6000, true);
+      }
+    }
+
+    /* ───── Captura de input del lector QR ───── */
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const val = input.value;
+        input.value = '';
+        loadUrl(val);
+      }
+    });
+
+    /* ───── Mantener foco en el input en todo momento ───── */
+
+    // Cuando el input pierde el foco, recuperarlo inmediatamente
+    input.addEventListener('blur', () => {
+      requestAnimationFrame(() => input.focus());
+    });
+
+    // Después de que el iframe cargue también devolver el foco
+    frame.addEventListener('load', () => {
+      requestAnimationFrame(() => input.focus());
+    });
+
+    // Foco inicial
+    input.focus();
+  </script>
+
+</body>
+</html>
